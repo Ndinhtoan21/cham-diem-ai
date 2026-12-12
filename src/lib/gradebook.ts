@@ -3,6 +3,7 @@ import { COLS, TERMS } from '../types';
 import { maxTotal, totalOf } from './grading';
 import { matchPeople, parseScore, round1, classKeyOf } from './sheetMap';
 import { normKey, uid } from './util';
+import { memberScores, rosterOf } from './groups';
 
 export function emptyScores(): ClassBook['scores'] {
   const o = {} as ClassBook['scores'];
@@ -35,12 +36,14 @@ export const findClassFor = (name: string, classes: ClassBook[]) => {
  * Học sinh được ghép theo mã HS / họ tên.
  */
 export function postToBook(p: Project, book: ClassBook | undefined, term: Term, col: ScoreCol) {
-  const target: ClassBook = book ? structuredClone(book) : newClassBook(p.className || 'Lớp mới', p.students.map((s) => ({ ...s })));
-  const m = matchPeople(p.students, target.students);
+  const roster = rosterOf(p);
+  const target: ClassBook = book ? structuredClone(book) : newClassBook(p.className || 'Lớp mới', roster.map((s) => ({ ...s })));
+  const m = matchPeople(roster, target.students);
   let written = 0;
   const overwritten: string[] = [];
+  const byMember = p.groupMode ? new Map(memberScores(p, (gid) => finalScore(p, p.results[gid])).map((x) => [x.student.id, x.score])) : null;
   for (const { row, person } of m.pairs) {
-    const v = finalScore(p, p.results[row.id]);
+    const v = byMember ? byMember.get(row.id) ?? null : finalScore(p, p.results[row.id]);
     const old = target.scores[term][col][person.id];
     if (old != null && v != null && Math.abs(old - v) > 0.001) overwritten.push(`${person.name}: ${old} → ${v}`);
     target.scores[term][col][person.id] = v;

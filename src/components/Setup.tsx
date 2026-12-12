@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Project, Criterion, ClassBook, ScoreCol, Term } from '../types';
+import type { Project, Criterion, ClassBook, ScoreCol, Term, Student } from '../types';
 import { COLS, TERMS, TERM_LABEL } from '../types';
 import { listClasses, listTextbooks, saveTextbook } from '../lib/store';
 import { autoPick, contextFor, gradeOf, rankLessons, readTextbookFiles, type Textbook } from '../lib/textbook';
@@ -7,7 +7,8 @@ import { findClassFor } from '../lib/gradebook';
 import type { Updater } from '../App';
 import { readTeacherFile, isJunkFile } from '../lib/extract';
 import { parsePasted, parseRosterFile } from '../lib/roster';
-import { matchFiles } from '../lib/match';
+import { matchForProject } from '../lib/match';
+import GroupSetup from './GroupSetup';
 import { api } from '../lib/api';
 import { setSetting } from '../lib/store';
 import { uid, fmt } from '../lib/util';
@@ -24,6 +25,8 @@ export function parseRubricTable(text: string): Criterion[] {
     .map(({ header, ...c }) => c);
 }
 
+const NO_GROUPS = { groupMode: false, groups: [], members: undefined, memberAdjust: {} };
+
 export default function Setup({ p, update, files, setFiles }: Props) {
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState<Record<string, string>>({});
@@ -39,7 +42,7 @@ export default function Setup({ p, update, files, setFiles }: Props) {
     const c = classes.find((x) => x.id === id);
     if (!c) return;
     const students = c.students.map((s) => ({ ...s }));
-    update({ classId: c.id, className: c.name, students, rosterFileName: `Sổ điểm lớp ${c.name}`, results: {}, submissions: {}, fileMap: {} });
+    update({ classId: c.id, className: c.name, students, rosterFileName: `Sổ điểm lớp ${c.name}`, results: {}, submissions: {}, fileMap: {}, ...NO_GROUPS });
     setRosterNotes([]);
     say('roster', `Đã lấy ${students.length} học sinh từ sổ điểm lớp ${c.name}.`);
     if (files.length) rematch(students, files);
@@ -94,7 +97,7 @@ export default function Setup({ p, update, files, setFiles }: Props) {
     setBusy('roster');
     try {
       const r = await parseRosterFile(f);
-      update({ students: r.students, rosterFileName: f.name, classId: undefined, results: {}, submissions: {}, fileMap: {} });
+      update({ students: r.students, rosterFileName: f.name, classId: undefined, results: {}, submissions: {}, fileMap: {}, ...NO_GROUPS });
       setRosterNotes(r.notes);
       say('roster', `Đã đọc ${r.students.length} học sinh từ ${f.name}.`);
       if (files.length) rematch(r.students, files);
@@ -105,17 +108,17 @@ export default function Setup({ p, update, files, setFiles }: Props) {
   function onPasteRoster() {
     const r = parsePasted(pasteRoster);
     if (!r.students.length) return say('roster', 'Không nhận ra danh sách. Hãy copy cả cột “Họ và tên” (kèm dòng tiêu đề) từ Excel.');
-    update({ students: r.students, rosterFileName: '(dán từ Excel)', classId: undefined, results: {}, submissions: {}, fileMap: {} });
+    update({ students: r.students, rosterFileName: '(dán từ Excel)', classId: undefined, results: {}, submissions: {}, fileMap: {}, ...NO_GROUPS });
     setRosterNotes(r.notes);
     say('roster', `Đã nhận ${r.students.length} học sinh.`);
     if (files.length) rematch(r.students, files);
   }
 
-  function rematch(students = p.students, fs = files) {
-    const m = matchFiles(students, fs);
+  function rematch(students: Student[] = p.students, fs = files, proj: Project = p) {
+    const m = matchForProject({ ...proj, students }, fs, students);
     update({ fileMap: m.map, unmatchedFiles: m.unmatched, submissions: {} });
     const matched = Object.keys(m.map).length;
-    say('files', `${fs.length} file · ghép được bài cho ${matched}/${students.length} HS · ${m.unmatched.length} file chưa ghép.`);
+    say('files', `${fs.length} file · ghép được bài cho ${matched}/${students.length} ${proj.groupMode ? 'nhóm' : 'HS'} · ${m.unmatched.length} file chưa ghép.`);
   }
 
   function onFolder(list: FileList | null) {
@@ -127,6 +130,7 @@ export default function Setup({ p, update, files, setFiles }: Props) {
   }
 
   const total = maxTotal(p.rubric);
+  const roster = p.groupMode ? p.members || [] : p.students;
   const ready = p.rubric.length > 0 && p.students.length > 0 && (files.length > 0 || Object.keys(p.submissions).length > 0);
 
   return (
@@ -232,17 +236,20 @@ export default function Setup({ p, update, files, setFiles }: Props) {
           <button className="btn" onClick={onPasteRoster}>Nhận danh sách</button>
         </details>
         {rosterNotes.length > 0 && <ul className="note warn">{rosterNotes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
-        {p.students.length > 0 && (
+        {roster.length > 0 && (
           <div className="roster-preview">
-            {p.students.slice(0, 60).map((s) => <span key={s.id} className="chip">{s.stt}. {s.name}{s.code ? ` · ${s.code}` : ''}</span>)}
-            {p.students.length > 60 && <span className="muted">… và {p.students.length - 60} HS nữa</span>}
+            {roster.slice(0, 60).map((s) => <span key={s.id} className="chip">{s.stt}. {s.name}{s.code ? ` · ${s.code}` : ''}</span>)}
+            {roster.length > 60 && <span className="muted">… và {roster.length - 60} HS nữa</span>}
           </div>
         )}
+        {p.groupMode && <p className="muted small">Đổi danh sách lớp sẽ tắt chế độ chấm theo nhóm (cần chia nhóm lại).</p>}
       </section>
+
+      <GroupSetup p={p} update={update} onChanged={(proj) => files.length && rematch(proj.students, files, proj)} />
 
       <section className="card">
         <h2>7. Bài làm của học sinh</h2>
-        <p className="muted small">Chọn thư mục chứa bài. Tên file hoặc tên thư mục con cần có họ tên (hoặc mã) học sinh, có dấu hay không dấu đều được. Hỗ trợ .docx, .pptx, .sb3, .pdf, ảnh, .xlsx, .py/.txt.</p>
+        <p className="muted small">Chọn thư mục chứa bài. {p.groupMode ? <>Tên file hoặc thư mục con cần có tên nhóm (VD “Nhom 1”) hoặc họ tên một thành viên trong nhóm</> : <>Tên file hoặc tên thư mục con cần có họ tên (hoặc mã) học sinh</>}, có dấu hay không dấu đều được. Hỗ trợ .docx, .pptx, .sb3, .pdf, ảnh, .xlsx, .py/.txt.</p>
         <div className="row">
           <button className="btn" onClick={() => folderRef.current?.click()}>Chọn thư mục bài làm</button>
           <label className="btn">Hoặc chọn nhiều file<input hidden type="file" multiple onChange={(e) => onFolder(e.target.files)} /></label>

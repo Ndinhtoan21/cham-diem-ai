@@ -2,6 +2,9 @@ export type Criterion = { id: string; name: string; max: number; desc: string };
 
 export type Student = { id: string; stt: number; name: string; code?: string; dob?: string };
 
+/** Một nhóm học sinh nộp chung một bài (chế độ chấm theo nhóm). */
+export type Group = { id: string; name: string; memberIds: string[] };
+
 export type FileKind = 'docx' | 'pptx' | 'sb3' | 'pdf' | 'image' | 'text' | 'xlsx' | 'unsupported';
 
 export type Submission = {
@@ -82,6 +85,15 @@ export type Project = {
   /** Chi phí AI đã dùng cho bài chấm này (USD, ước tính theo giá model) và hạn mức. */
   spent?: Usage & { calls: number };
   budget?: number;
+  /**
+   * Chấm theo nhóm: mỗi nhóm nộp một bài, chấm một lần cho cả nhóm.
+   * Khi bật, `students` chứa các nhóm (mỗi nhóm là một "đơn vị chấm"), `members` là danh sách lớp thật,
+   * điểm nhóm được chia cho từng thành viên; `memberAdjust` là điểm cộng/trừ riêng từng em (thang 10).
+   */
+  groupMode?: boolean;
+  groups?: Group[];
+  members?: Student[];
+  memberAdjust?: Record<string, number>;
   step: number;
   createdAt: number;
   updatedAt: number;

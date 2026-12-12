@@ -4,6 +4,7 @@ const NB = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
 import { effective, maxTotal, totalOf } from './grading';
 import { fmt } from './util';
 import { finalScore } from './gradebook';
+import { memberScores, rosterOf } from './groups';
 import { TERM_LABEL } from '../types';
 import type { Project } from '../types';
 
@@ -91,7 +92,7 @@ export async function exportWord(p: Project): Promise<Blob> {
           tableHeader: true,
           children: [
             cell('STT', { bold: true, shade: true, align: AlignmentType.CENTER, width: 600 }),
-            cell('Họ và tên', { bold: true, shade: true, width: 3200 }),
+            cell(p.groupMode ? 'Nhóm' : 'Họ và tên', { bold: true, shade: true, width: 3200 }),
             ...crit.map((c, i) => cell(`TC${i + 1} (${fmt(c.max)}đ)`, { bold: true, shade: true, align: AlignmentType.CENTER, size: 11 })),
             cell(scale10 ? `Tổng (${fmt(maxTotal(crit))})` : 'Tổng điểm', { bold: true, shade: true, align: AlignmentType.CENTER, width: 1100 }),
             ...(scale10 ? [cell('Điểm (thang 10)', { bold: true, shade: true, align: AlignmentType.CENTER, width: 1100 })] : []),
@@ -101,7 +102,7 @@ export async function exportWord(p: Project): Promise<Blob> {
       ],
     }),
     para([t('')]),
-    para([t(`Sĩ số: ${p.students.length}. Có điểm: ${totals.length}. Điểm trung bình: ${fmt(Math.round(avg * 10) / 10)}.${p.term ? ` ${TERM_LABEL[p.term]}, cột điểm ${p.column || ''}.` : ''}`, { size: 12, italics: true })]),
+    para([t(`${p.groupMode ? `Số nhóm: ${p.students.length}, sĩ số: ${rosterOf(p).length}` : `Sĩ số: ${p.students.length}`}. Có điểm: ${totals.length}. Điểm trung bình: ${fmt(Math.round(avg * 10) / 10)}.${p.term ? ` ${TERM_LABEL[p.term]}, cột điểm ${p.column || ''}.` : ''}`, { size: 12, italics: true })]),
     para([t(crit.map((c, i) => `TC${i + 1}: ${c.name}`).join('; '), { size: 11, italics: true })]),
     para([t('')]),
     new Table({
@@ -111,6 +112,22 @@ export async function exportWord(p: Project): Promise<Blob> {
     }),
   ];
 
+  // Page 3 (chấm theo nhóm) — điểm từng học sinh
+  const members = p.groupMode ? memberScores(p, (gid) => finalScore(p, p.results[gid])) : [];
+  const page3 = p.groupMode ? [
+    ...header(p),
+    para([t(`ĐIỂM TỪNG HỌC SINH${p.className ? ` LỚP ${p.className.toUpperCase()}` : ''}`, { bold: true, size: 15 })], AlignmentType.CENTER, 60),
+    para([t(`${p.name} — chấm theo nhóm`, { italics: true })], AlignmentType.CENTER, 200),
+    ...(draft ? [para([t('BẢN NHÁP — điểm chưa được chốt', { bold: true, color: 'C0392B' })], AlignmentType.CENTER, 160)] : []),
+    new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      rows: [
+        new TableRow({ tableHeader: true, children: [cell('STT', { bold: true, shade: true, align: AlignmentType.CENTER, width: 600 }), cell('Họ và tên', { bold: true, shade: true, width: 3200 }), cell('Nhóm', { bold: true, shade: true, width: 1600 }), cell('Điểm nhóm', { bold: true, shade: true, align: AlignmentType.CENTER }), cell('Cộng/trừ', { bold: true, shade: true, align: AlignmentType.CENTER }), cell('Điểm', { bold: true, shade: true, align: AlignmentType.CENTER })] }),
+        ...members.map((m, i) => new TableRow({ children: [cell(String(m.student.stt || i + 1), { align: AlignmentType.CENTER }), cell(m.student.name), cell(m.group?.name || ''), cell(fmt(m.base), { align: AlignmentType.CENTER }), cell(m.adjust ? fmt(m.adjust) : '', { align: AlignmentType.CENTER }), cell(fmt(m.score), { bold: true, align: AlignmentType.CENTER })] })),
+      ],
+    }),
+  ] : [];
+
   const margin = { top: 1000, bottom: 1000, left: 1100, right: 900 };
   const doc = new Document({
     creator: p.teacher || 'Chấm Điểm',
@@ -118,6 +135,7 @@ export async function exportWord(p: Project): Promise<Blob> {
     sections: [
       { properties: { page: { margin } }, children: page1 },
       { properties: { page: { margin, size: wide ? { orientation: PageOrientation.LANDSCAPE } : undefined } }, children: page2 },
+      ...(page3.length ? [{ properties: { page: { margin } }, children: page3 }] : []),
     ],
   });
   return Packer.toBlob(doc);

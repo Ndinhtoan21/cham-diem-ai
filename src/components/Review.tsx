@@ -8,6 +8,8 @@ import { listClasses, saveClass } from '../lib/store';
 import { TERM_LABEL, type ClassBook } from '../types';
 import Viewer from './Viewer';
 import { SupplementButton } from './Grading';
+import GroupMembers from './GroupMembers';
+import { rosterOf, unitWord } from '../lib/groups';
 
 type Filter = 'all' | 'unchecked' | 'flagged' | 'edited';
 
@@ -76,7 +78,7 @@ export default function Review({ p, update }: { p: Project; update: Updater }) {
         </div>
       ) : (
         <div className="banner draft">
-          <span><b>Bản nháp.</b> Bấm vào điểm của học sinh để xem bài và các lỗi được bôi đỏ, chấm lại nếu cần, rồi tích ô “Đã xem”.</span>
+          <span><b>Bản nháp.</b> Bấm vào điểm của {p.groupMode ? 'nhóm' : 'học sinh'} để xem bài và các lỗi được bôi đỏ, chấm lại nếu cần, rồi tích ô “Đã xem”.</span>
         </div>
       )}
 
@@ -90,7 +92,7 @@ export default function Review({ p, update }: { p: Project; update: Updater }) {
           <div className="row">
             <span className="muted">Đã xem {checked.length}/{p.students.length}</span>
             {!p.finalized && <button className="btn" onClick={checkAllNoFlags} title="Chỉ tích các bài không có cảnh báo nào">Tích các bài không cảnh báo</button>}
-            {!p.finalized && <button className="btn primary" disabled={!allChecked} title={allChecked ? '' : ungraded ? `Còn ${ungraded} HS chưa chấm` : 'Cần xem hết danh sách trước'} onClick={() => setConfirming(true)}>Chốt điểm</button>}
+            {!p.finalized && <button className="btn primary" disabled={!allChecked} title={allChecked ? '' : ungraded ? `Còn ${ungraded} ${unitWord(p)} chưa chấm` : 'Cần xem hết danh sách trước'} onClick={() => setConfirming(true)}>Chốt điểm</button>}
           </div>
         </div>
         <div className="legend small">
@@ -100,7 +102,7 @@ export default function Review({ p, update }: { p: Project; update: Updater }) {
           <table className="tbl scores">
             <thead>
               <tr>
-                <th>STT</th><th className="left">Họ và tên</th>
+                <th>STT</th><th className="left">{p.groupMode ? 'Nhóm' : 'Họ và tên'}</th>
                 {p.rubric.map((c, i) => <th key={c.id} title={c.name}>TC{i + 1}<div className="muted small">{fmt(c.max)}đ</div></th>)}
                 <th>Tổng<div className="muted small">{fmt(max)}đ</div></th>{max !== 10 && <th>Thang 10</th>}<th>Đã xem</th><th className="left">Ghi chú</th>
               </tr>
@@ -134,6 +136,8 @@ export default function Review({ p, update }: { p: Project; update: Updater }) {
         </div>
       </section>
 
+      {p.groupMode && <GroupMembers p={p} update={update} />}
+
       {open && idx >= 0 && (
         <Viewer p={p} update={update} studentId={open} onClose={() => setOpen(null)}
           onNav={(d) => {
@@ -153,7 +157,7 @@ export default function Review({ p, update }: { p: Project; update: Updater }) {
         <div className="modal-bg" onClick={() => setConfirming(false)}>
           <div className="card modal-sm" onClick={(e) => e.stopPropagation()}>
             <h2>Chốt điểm?</h2>
-            <p>{p.students.length} học sinh · {edited.length} bài bạn đã sửa điểm · điểm trung bình {fmt(Math.round(graded.reduce((a, s) => a + (finalScore(p, p.results[s.id]) || 0), 0) / Math.max(1, graded.length) * 10) / 10)}/10.</p>
+            <p>{p.groupMode ? `${p.students.length} nhóm, ${rosterOf(p).length} học sinh` : `${p.students.length} học sinh`} · {edited.length} bài bạn đã sửa điểm · điểm trung bình {fmt(Math.round(graded.reduce((a, s) => a + (finalScore(p, p.results[s.id]) || 0), 0) / Math.max(1, graded.length) * 10) / 10)}/10.</p>
             <label className="inline small"><input type="checkbox" checked={post} onChange={(e) => setPost(e.target.checked)} />
               Ghi điểm (thang 10, 1 chữ số thập phân) vào cột <b>{column}</b> – {TERM_LABEL[term]} của sổ điểm lớp <b>{target?.name || p.className || '(mới)'}</b>{!target && ' — sổ sẽ được tạo mới'}</label>
             <p className="muted small">Sau khi chốt, điểm bị khóa và file xuất ra không còn chữ “Bản nháp”. Bạn vẫn có thể mở khóa sau (chốt lại sẽ ghi đè điểm trong sổ).</p>

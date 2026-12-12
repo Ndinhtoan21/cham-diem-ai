@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import type { Project, Submission } from '../types';
 import type { Updater } from '../App';
-import { matchFiles } from '../lib/match';
+import { matchForProject } from '../lib/match';
+import { rosterOf, unitWord } from '../lib/groups';
 import { buildSubmission } from '../lib/extract';
 import { maxTotal } from '../lib/grading';
 import { fmt, pool } from '../lib/util';
@@ -12,7 +13,7 @@ const short = (path: string) => path.split('/').slice(-2).join('/');
 
 export default function Confirm({ p, update, files }: { p: Project; update: Updater; files: File[] }) {
   const [reading, setReading] = useState<{ done: number; total: number } | null>(null);
-  const fuzzy = useMemo(() => (files.length ? matchFiles(p.students, files) : null), [files, p.students]);
+  const fuzzy = useMemo(() => (files.length ? matchForProject(p, files) : null), [files, p.students, p.groups]);
   const byPath = useMemo(() => new Map(files.map((f) => [pathOf(f), f])), [files]);
 
   const noFile = p.students.filter((s) => !p.fileMap[s.id]?.length);
@@ -49,10 +50,10 @@ export default function Confirm({ p, update, files }: { p: Project; update: Upda
   if (!p.examText.trim() && !p.examImages.length) issues.push('Chưa có nội dung đề bài — sẽ chỉ chấm theo tiêu chí.');
   if (total !== 10) issues.push(`Tổng điểm tiêu chí là ${fmt(total)} (không phải 10).`);
   p.rubric.forEach((c, i) => { if (!c.name.trim()) issues.push(`TC${i + 1} chưa có tên.`); if (!(c.max > 0)) issues.push(`TC${i + 1} có điểm tối đa bằng 0.`); });
-  if (noFile.length) issues.push(`${noFile.length} HS chưa có bài nộp.`);
-  if (p.unmatchedFiles.length) issues.push(`${p.unmatchedFiles.length} file chưa ghép được với HS nào.`);
+  if (noFile.length) issues.push(`${noFile.length} ${unitWord(p)} chưa có bài nộp.`);
+  if (p.unmatchedFiles.length) issues.push(`${p.unmatchedFiles.length} file chưa ghép được với ${unitWord(p)} nào.`);
   if (fuzzyList.length) issues.push(`${fuzzyList.length} file được ghép gần đúng — cần bạn xem lại.`);
-  if (warnStudents.length) issues.push(`${warnStudents.length} HS có file đọc bị lỗi hoặc cần chú ý.`);
+  if (warnStudents.length) issues.push(`${warnStudents.length} ${unitWord(p)} có file đọc bị lỗi hoặc cần chú ý.`);
 
   return (
     <div className="confirm">
@@ -66,8 +67,8 @@ export default function Confirm({ p, update, files }: { p: Project; update: Upda
               <ol className="small">{p.rubric.map((c) => <li key={c.id}>{c.name} — <b>{fmt(c.max)}đ</b>{c.desc && <span className="muted"> · {c.desc.slice(0, 140)}</span>}</li>)}</ol></td></tr>
             <tr><th>Phạm vi kiến thức</th><td>{p.curriculum || 'Tin học 6 – Kết nối tri thức'}{p.sgkTitles?.length ? <div className="small">SGK làm chuẩn: {p.sgkTitles.join('; ')}</div> : null}{p.textbook ? <div className="small">Ghi chú kiến thức thêm: {p.textbook.length.toLocaleString('vi-VN')} ký tự</div> : null}{!p.sgkTitles?.length && !p.textbook && <span className="warn-text"> · chưa có nội dung SGK — chấm theo hiểu biết chung, nên tải SGK của khối ở bước 1</span>}</td></tr>
             <tr><th>Yêu cầu chấm</th><td className="pre">{p.instructions || <span className="muted">(không có — chấm theo tiêu chí)</span>}</td></tr>
-            <tr><th>Danh sách lớp</th><td>{p.students.length} học sinh ({p.rosterFileName})</td></tr>
-            <tr><th>Bài làm</th><td>{p.students.length - noFile.length}/{p.students.length} HS đã có file{multi.length ? ` · ${multi.length} HS có nhiều file (sẽ chấm gộp)` : ''}</td></tr>
+            <tr><th>Danh sách lớp</th><td>{rosterOf(p).length} học sinh ({p.rosterFileName}){p.groupMode && <> · <b>chấm theo nhóm</b>: {p.students.length} nhóm</>}</td></tr>
+            <tr><th>Bài làm</th><td>{p.students.length - noFile.length}/{p.students.length} {unitWord(p)} đã có file{multi.length ? ` · ${multi.length} ${unitWord(p)} có nhiều file (sẽ chấm gộp)` : ''}</td></tr>
           </tbody>
         </table>
       </section>
@@ -79,7 +80,7 @@ export default function Confirm({ p, update, files }: { p: Project; update: Upda
 
       {(p.unmatchedFiles.length > 0 || fuzzyList.length > 0 || noFile.length > 0) && (
         <section className="card">
-          <h2>Ghép bài với học sinh</h2>
+          <h2>Ghép bài với {unitWord(p, true)}</h2>
           {fuzzyList.length > 0 && <>
             <h3>Ghép gần đúng — kiểm tra lại</h3>
             <ul className="list">{fuzzyList.map(([path, note]) => {
@@ -93,7 +94,7 @@ export default function Confirm({ p, update, files }: { p: Project; update: Upda
               <li key={path}><code>{short(path)}</code>
                 {fuzzy?.ambiguous[path] && <span className="muted small"> (có thể là: {fuzzy.ambiguous[path].join(', ')})</span>}
                 <select value="" onChange={(e) => e.target.value && assign(path, e.target.value)}>
-                  <option value="">— chọn học sinh —</option>
+                  <option value="">— chọn {unitWord(p, true)} —</option>
                   {p.students.map((s) => <option key={s.id} value={s.id}>{s.stt}. {s.name}{p.fileMap[s.id]?.length ? ' (đã có bài)' : ''}</option>)}
                 </select>
               </li>
@@ -113,7 +114,7 @@ export default function Confirm({ p, update, files }: { p: Project; update: Upda
         <div className="row">
           <button className="btn" disabled={!!reading} onClick={readAll}>{readCount ? 'Đọc lại toàn bộ bài' : 'Đọc bài làm'}</button>
           {reading && <span className="muted">Đang đọc {reading.done}/{reading.total}…</span>}
-          {!reading && readCount > 0 && <span className="ok-text">Đã đọc bài của {readCount} HS.</span>}
+          {!reading && readCount > 0 && <span className="ok-text">Đã đọc bài của {readCount} {unitWord(p)}.</span>}
         </div>
         {warnStudents.length > 0 && (
           <ul className="note warn">{warnStudents.map((s) => <li key={s.id}><b>{s.name}:</b> {p.submissions[s.id].warnings.join(' ')}</li>)}</ul>

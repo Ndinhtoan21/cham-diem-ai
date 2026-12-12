@@ -62,8 +62,11 @@ export function normalize(raw: Raw, rubric: Criterion[], step: number, sub: Subm
 
 export const DEFAULT_CURRICULUM = 'Tin học 6 – bộ sách Kết nối tri thức với cuộc sống (học sinh lớp 6, 11–12 tuổi)';
 
-export function payloadFor(p: Project, sub: Submission, extraNote?: string) {
+export function payloadFor(p: Project, sub: Submission, extraNote?: string, unitId?: string) {
+  // Chấm theo nhóm: chỉ báo đây là bài nhóm và số thành viên, không gửi họ tên học sinh cho AI.
+  const g = p.groupMode && unitId ? p.groups?.find((x) => x.id === unitId) : undefined;
   return {
+    groupNote: g ? `Đây là bài làm CHUNG của ${g.name} (${g.memberIds.length} học sinh). Chấm sản phẩm của cả nhóm theo tiêu chí; nhận xét xưng "các em".` : undefined,
     exam: p.examText,
     examImages: p.examImages,
     rubric: p.rubric,
@@ -93,7 +96,7 @@ export async function gradeOne(p: Project, st: Student, onPhase: (phase: 'gradin
     };
   }
   onPhase('grading');
-  const base = payloadFor(p, sub, extraNote);
+  const base = payloadFor(p, sub, extraNote, st.id);
   // Vercel giới hạn mỗi yêu cầu ~4,5 MB: bớt ảnh nếu bài quá nặng
   const dropped: string[] = [];
   while (JSON.stringify(base).length > 3_600_000 && base.submission.images.length) {

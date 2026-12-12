@@ -1,5 +1,6 @@
 import { normKey, normWords } from './util';
-import type { Student } from '../types';
+import type { Project, Student } from '../types';
+import { groupOfMember, groupUnits } from './groups';
 
 export type MatchReport = {
   map: Record<string, string[]>; // studentId -> file paths
@@ -56,4 +57,32 @@ export function matchFiles(students: Student[], files: File[]): MatchReport {
     }
   }
   return { map, unmatched, fuzzy, ambiguous };
+}
+
+/**
+ * Ghép file theo bài chấm. Chấm theo nhóm: ghép theo tên nhóm ("Nhom 1", "Nhóm 1"…) trước;
+ * file chưa ghép được mà có họ tên một thành viên thì gán cho nhóm của em đó.
+ */
+export function matchForProject(p: Project, files: File[], units: Student[] = p.students): MatchReport {
+  if (!p.groupMode) return matchFiles(units, files);
+  const byGroup = matchFiles(units.length ? units : groupUnits(p.groups || []), files);
+  const left = files.filter((f) => byGroup.unmatched.includes(pathOf(f)));
+  if (!left.length) return byGroup;
+  const byMember = matchFiles(p.members || [], left);
+  const gOf = groupOfMember(p);
+  const map = { ...byGroup.map };
+  const fuzzy = { ...byGroup.fuzzy };
+  const ambiguous = { ...byGroup.ambiguous };
+  for (const [sid, paths] of Object.entries(byMember.map)) {
+    const g = gOf.get(sid);
+    if (!g) continue;
+    const name = (p.members || []).find((s) => s.id === sid)?.name;
+    for (const path of paths) {
+      (map[g.id] ||= []).push(path);
+      fuzzy[path] = `ghép theo tên thành viên "${name}" → ${g.name}`;
+      delete ambiguous[path];
+    }
+  }
+  const placed = new Set(Object.values(map).flat());
+  return { map, unmatched: byGroup.unmatched.filter((x) => !placed.has(x)), fuzzy, ambiguous };
 }

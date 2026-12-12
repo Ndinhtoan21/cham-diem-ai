@@ -73,6 +73,7 @@ export default function Viewer({ p, update, studentId, onClose, onNav, onConfirm
           <button className="btn" onClick={() => onNav(-1)} title="Bài trước (←)">←</button>
           <div className="who">
             <div className="who-name">{st.stt}. {st.name}</div>
+            {p.groupMode && (() => { const g = p.groups?.find((x) => x.id === st.id); const names = (g?.memberIds || []).map((id) => p.members?.find((m) => m.id === id)?.name).filter(Boolean); return names.length ? <div className="muted small">Thành viên: {names.join(', ')}</div> : null; })()}
             <div className="muted small">{sub?.fileNames.join(', ') || 'Không có file'}</div>
           </div>
           <div className={`big-total ${r.scores.some(isEdited) ? 'edited' : ''}`}>{fmt(total)}<span>/{fmt(max)}</span>{max !== 10 && <span className="small"> → {fmt(finalScore(p, r))}/10</span>}</div>

@@ -11,6 +11,8 @@ Web app hỗ trợ giáo viên chấm bài bằng AI, duyệt và chốt điểm
 | **Xuất FSP / CSDL** | Đầu tiên chọn **giai đoạn**: Giữa kì (nhập TX1 + GK) hoặc Cuối kì (TX2 + CK). Tải lên file mẫu FSP (một lớp, hoặc **cả khối mỗi lớp một sheet**) hay file CSDL của lớp. Hệ thống tự dò dòng tiêu đề và các cột; bạn sửa bằng menu chọn nếu dò sai. Trang báo những gì đã nhận và các bất thường, cho xem trước từng ô (điểm hiện có → điểm mới). Khi tạo file, hệ thống **mở lại file vừa tạo và kiểm tra từng ô** trước khi cho tải về. Định dạng, ô gộp, công thức trong file mẫu được giữ nguyên. |
 | **Đối chiếu FSP ↔ CSDL** | Tải lên file FSP (nhiều sheet) và các file CSDL. Hệ thống ghép từng lớp, từng học sinh (theo mã HS, rồi theo họ tên). Kết quả gồm số điểm đúng/sai, tỉ lệ sai theo lớp và theo cột, và danh sách sai lệch (lệch điểm / thiếu ở một bên). Có thể tải báo cáo Excel. |
 
+**Chấm theo nhóm:** ở bước nhập danh sách lớp, bật *Bài làm theo nhóm* rồi dán danh sách nhóm (mỗi dòng `Nhóm 1: tên, tên, STT…`, hoặc 2 cột *Họ và tên | Nhóm* từ Excel) hay chia tự động theo STT. Tên file bài làm chứa tên nhóm (VD `Nhom 1.docx`) hoặc họ tên một thành viên. Mỗi nhóm được chấm một lần; mỗi em nhận điểm của nhóm, có ô cộng/trừ riêng từng em khi duyệt. Khi chốt, điểm từng em được ghi vào sổ điểm lớp; file Word có thêm trang điểm từng học sinh. AI chỉ được báo đây là bài nhóm và số thành viên, không nhận họ tên học sinh.
+
 **Định dạng bài làm đọc được:** Word (.docx), PowerPoint (.pptx), PDF (kể cả bản scan, AI đọc bằng hình), ảnh chụp, Scratch (.sb3), Python (.py) và các file mã/văn bản khác, Excel (.xlsx).
 Với bài làm dạng ảnh/PDF scan, lỗi được liệt kê ở cột bên phải, không bôi đỏ trên hình.
 
