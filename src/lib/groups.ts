@@ -50,16 +50,21 @@ function findStudent(token: string, roster: Student[]): Student[] {
   });
 }
 
+/** "An, Bình tách ra thành Nhóm 5", "Chi chuyển sang nhóm 2", "Dũng qua N3". */
+const MOVE_RE = /^(.+?)\s+(?:được\s+)?(?:tách(?:\s+ra)?|chuyển|qua|sang|đổi)\s+(?:(?:thành|sang|qua|vào|về|lập)\s+)?(?:một\s+)?(?:nhóm\s+mới\s+)?(nh[oóòỏõọ]m\s*\S.*|(?:n|group|g)\s*\d{1,3}|\d{1,3})\s*\.?$/i;
+
 export type GroupParse = { groups: Group[]; notes: string[]; unassigned: Student[] };
 
 /**
  * Hiểu danh sách nhóm giáo viên dán vào. Chấp nhận:
  *  - mỗi dòng một nhóm: "Nhóm 1: Nguyễn Văn An, Trần Thị Bình, 7" (tên, tên gọi, mã HS hoặc STT; ngăn bằng dấu phẩy / chấm phẩy)
  *  - bảng copy từ Excel có cột họ tên và cột nhóm (thứ tự cột nào cũng được).
+ *  - dòng ghi chú tách nhóm: "An, Bình tách ra thành Nhóm 5" / "Chi chuyển sang Nhóm 2".
+ * Một em xuất hiện ở nhiều dòng thì dòng viết SAU được ưu tiên (ghi chú tách nhóm thường viết sau danh sách).
  */
 export function parseGroups(text: string, roster: Student[]): GroupParse {
   const notes: string[] = [];
-  const lines = text.replace(/\r/g, '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const lines = text.normalize('NFC').replace(/\r/g, '').split('\n').map((l) => l.trim()).filter(Boolean);
   const pairs: { group: string; token: string; line: number }[] = [];
   const tabbed = lines.filter((l) => l.includes('\t')).length;
   if (tabbed && tabbed >= lines.length / 2) {
@@ -80,10 +85,20 @@ export function parseGroups(text: string, roster: Student[]): GroupParse {
     else rows.forEach((r, i) => r[groupCol] && r[nameCol] && pairs.push({ group: groupLabel(r[groupCol]), token: r[nameCol], line: i + 1 }));
   } else {
     lines.forEach((l, i) => {
+      const mv = l.includes(':') ? null : MOVE_RE.exec(l);
+      if (mv) { mv[1].split(/[,;]+|\s+và\s+/).map((x) => x.trim()).filter(Boolean).forEach((token) => pairs.push({ group: groupLabel(mv[2]), token, line: i + 1 })); return; }
       const m = /^([^:–\-]{1,40}?)\s*[:–\-]\s*(.+)$/.exec(l);
       if (!m) { notes.push(`Dòng ${i + 1} chưa đúng dạng "Nhóm 1: tên, tên, …": "${l.slice(0, 60)}".`); return; }
       m[2].split(/[,;]+/).map((x) => x.trim()).filter(Boolean).forEach((token) => pairs.push({ group: groupLabel(m[1]), token, line: i + 1 }));
     });
+  }
+  // "tách ra thành nhóm mới" không ghi số: mỗi dòng như vậy thành nhóm số kế tiếp.
+  let maxNo = Math.max(0, ...pairs.map((x) => Number(/^Nhóm (\d+)$/.exec(x.group)?.[1] || 0)));
+  const newByLine = new Map<number, string>();
+  for (const x of pairs) {
+    if (normKey(x.group) !== normKey('Nhóm mới')) continue;
+    if (!newByLine.has(x.line)) newByLine.set(x.line, `Nhóm ${++maxNo}`);
+    x.group = newByLine.get(x.line)!;
   }
   const byName = new Map<string, Group>();
   const taken = new Map<string, string>();
@@ -92,16 +107,21 @@ export function parseGroups(text: string, roster: Student[]): GroupParse {
     if (!hits.length) { notes.push(`Dòng ${line}: không tìm thấy "${token}" trong danh sách lớp.`); continue; }
     if (hits.length > 1) { notes.push(`Dòng ${line}: "${token}" khớp nhiều em (${hits.map((h) => h.name).join(', ')}) — ghi họ tên đầy đủ hoặc STT.`); continue; }
     const st = hits[0];
-    if (taken.has(st.id)) {
-      if (taken.get(st.id) !== group) notes.push(`${st.name} có trong cả ${taken.get(st.id)} và ${group} — giữ ở ${taken.get(st.id)}.`);
-      continue;
+    const key = normKey(group);
+    const prev = taken.get(st.id);
+    if (prev) {
+      if (normKey(prev) === key) continue;
+      const old = byName.get(normKey(prev))!;
+      old.memberIds = old.memberIds.filter((id) => id !== st.id);
+      notes.push(`${st.name} chuyển từ ${prev} sang ${group} (theo dòng ${line}, viết sau).`);
     }
     taken.set(st.id, group);
-    const key = normKey(group);
     if (!byName.has(key)) byName.set(key, { id: uid(), name: group, memberIds: [] });
     byName.get(key)!.memberIds.push(st.id);
   }
-  const groups = [...byName.values()].sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }));
+  const emptied = [...byName.values()].filter((g) => !g.memberIds.length);
+  if (emptied.length) notes.push(`${emptied.map((g) => g.name).join(', ')} không còn ai sau khi tách nên đã bỏ.`);
+  const groups = [...byName.values()].filter((g) => g.memberIds.length).sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }));
   const unassigned = roster.filter((s) => !taken.has(s.id));
   if (groups.length && unassigned.length) notes.push(`${unassigned.length} học sinh chưa thuộc nhóm nào: ${unassigned.slice(0, 8).map((s) => s.name).join(', ')}${unassigned.length > 8 ? '…' : ''}.`);
   return { groups, notes, unassigned };

@@ -2,6 +2,8 @@ import { useState } from 'react';
 import type { Group, Project } from '../types';
 import type { Updater } from '../App';
 import { autoGroups, groupUnits, groupsToText, parseGroups } from '../lib/groups';
+import { api } from '../lib/api';
+import { downscale } from '../lib/ooxml';
 
 type Props = { p: Project; update: Updater; onChanged: (proj: Project) => void };
 
@@ -12,6 +14,31 @@ export default function GroupSetup({ p, update, onChanged }: Props) {
   const [size, setSize] = useState(4);
   const [notes, setNotes] = useState<string[]>([]);
   const [msg, setMsg] = useState('');
+  const [reading, setReading] = useState(false);
+
+  /** Chép danh sách nhóm từ ảnh vào ô chữ để giáo viên xem lại, KHÔNG tự áp dụng. */
+  async function fromImages(files: FileList | null) {
+    const list = [...(files || [])].filter((f) => f.type.startsWith('image/')).slice(0, 4);
+    if (!list.length) return;
+    setReading(true);
+    setMsg(`Đang đọc ${list.length} ảnh danh sách nhóm…`);
+    try {
+      const images = (await Promise.all(list.map((f) => downscale(f, 1600, 0.85)))).filter(Boolean) as string[];
+      if (!images.length) throw new Error('Không mở được ảnh.');
+      const r = await api<{ lines: string[]; unclear?: string[]; _usage?: { cost: number } }>('ocr', { mode: 'groups', images });
+      const lines = (r.lines || []).map((l) => l.trim()).filter(Boolean);
+      if (!lines.length) throw new Error('Không thấy danh sách nhóm nào trong ảnh.');
+      const out = lines.join('\n');
+      setText(out);
+      const check = parseGroups(out, roster);
+      setNotes([...(r.unclear || []).map((u) => `Ảnh chưa rõ: ${u}`), ...check.notes]);
+      setMsg(`Đã chép ${lines.length} dòng từ ảnh${r._usage?.cost ? ` (chi phí ~$${r._usage.cost.toFixed(3)})` : ''}. Xem lại, sửa nếu cần, rồi bấm “Nhận danh sách nhóm”.`);
+    } catch (e: any) {
+      setMsg(`Lỗi khi đọc ảnh: ${e.message}`);
+    } finally {
+      setReading(false);
+    }
+  }
 
   function apply(groups: Group[], on = true) {
     const patch: Partial<Project> = on
@@ -64,12 +91,18 @@ export default function GroupSetup({ p, update, onChanged }: Props) {
         <>
           <p className="muted small">
             Mỗi thành viên nhận điểm của nhóm. Khi duyệt điểm, bạn có thể cộng hoặc trừ điểm riêng cho từng em (VD em không tham gia).
-            Hệ thống chỉ báo cho AI đây là bài nhóm và số thành viên, không gửi họ tên học sinh.
+            Khi chấm, hệ thống chỉ báo cho AI đây là bài nhóm và số thành viên, không gửi họ tên học sinh.
+            Riêng nút “Đọc từ ảnh” gửi ảnh danh sách (có họ tên) lên AI để chép chữ.
           </p>
           <textarea rows={6} value={text} onChange={(e) => setText(e.target.value)}
-            placeholder={'Mỗi dòng một nhóm (tên, tên gọi, mã HS hoặc STT):\nNhóm 1: Nguyễn Văn An, Trần Thị Bình, 7\nNhóm 2: Lê Chi, Phạm Dũng\n\nHoặc copy 2 cột “Họ và tên | Nhóm” từ Excel.'} />
+            placeholder={'Mỗi dòng một nhóm (tên, tên gọi, mã HS hoặc STT):\nNhóm 1: Nguyễn Văn An, Trần Thị Bình, 7\nNhóm 2: Lê Chi, Phạm Dũng\nAn, Bình tách ra thành Nhóm 5  (dòng viết sau được ưu tiên)\n\nHoặc copy 2 cột “Họ và tên | Nhóm” từ Excel, hoặc bấm “Đọc từ ảnh”.'} />
           <div className="row">
-            <button className="btn primary" onClick={fromText}>Nhận danh sách nhóm</button>
+            <button className="btn primary" onClick={fromText} disabled={reading}>Nhận danh sách nhóm</button>
+            <label className="btn" style={reading ? { opacity: 0.6, pointerEvents: 'none' } : undefined}>
+              {reading ? 'Đang đọc ảnh…' : 'Đọc từ ảnh'}
+              <input type="file" accept="image/*" multiple hidden disabled={reading}
+                onChange={(e) => { fromImages(e.target.files); e.target.value = ''; }} />
+            </label>
             <span className="muted small">hoặc</span>
             <label className="inline small">chia tự động theo STT, mỗi nhóm
               <input type="number" min={1} max={20} style={{ width: 60 }} value={size} onChange={(e) => setSize(Math.max(1, Number(e.target.value) || 1))} /> em
