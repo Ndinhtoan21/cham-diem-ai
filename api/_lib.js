@@ -104,10 +104,14 @@ export function extractJson(text) {
   return JSON.parse(cleaned.slice(start, end + 1));
 }
 
+/** Số hình tối đa của một bài làm (khớp src/lib/limits.ts) và của đề bài. */
+export const MAX_WORK_IMAGES = 20;
+export const MAX_EXAM_IMAGES = 2;
+
 /** Giới hạn cứng phía máy chủ cho mỗi lần gọi (ràng buộc chi phí). */
 export const LIMITS = {
   maxOutputTokens: Number(process.env.MAX_OUTPUT_TOKENS || 12000),
-  maxImages: Number(process.env.MAX_IMAGES || 6),
+  maxImages: Number(process.env.MAX_IMAGES || MAX_WORK_IMAGES + MAX_EXAM_IMAGES),
   maxInputChars: Number(process.env.MAX_INPUT_CHARS || 60000),
 };
 

@@ -1,4 +1,5 @@
 import { api } from './api';
+import { fitImages } from './ooxml';
 import { collapse, roundStep, normKey } from './util';
 import type { Criterion, ErrorItem, Project, Result, Score, Student, Submission, Usage } from '../types';
 
@@ -97,9 +98,12 @@ export async function gradeOne(p: Project, st: Student, onPhase: (phase: 'gradin
   }
   onPhase('grading');
   const base = payloadFor(p, sub, extraNote, st.id);
-  // Vercel giới hạn mỗi yêu cầu ~4,5 MB: bớt ảnh nếu bài quá nặng
+  // Vercel giới hạn mỗi yêu cầu ~4,5 MB: nén hình trước, chỉ bớt hình khi nén vẫn chưa đủ
+  const LIMIT = 3_600_000;
+  const rest = JSON.stringify({ ...base, submission: { ...base.submission, images: [] } }).length;
+  base.submission = { ...base.submission, images: await fitImages(base.submission.images, LIMIT - rest - 1000) };
   const dropped: string[] = [];
-  while (JSON.stringify(base).length > 3_600_000 && base.submission.images.length) {
+  while (JSON.stringify(base).length > LIMIT && base.submission.images.length) {
     base.submission = { ...base.submission, images: base.submission.images.slice(0, -1) };
     dropped.push('1');
   }

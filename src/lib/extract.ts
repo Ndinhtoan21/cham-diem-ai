@@ -2,6 +2,7 @@ import * as pdfjs from 'pdfjs-dist';
 import { extractDocx, extractPptx, extractXlsx, downscale, type Extracted } from './ooxml';
 import { extractSb3 } from './sb3';
 import { escapeHtml } from './util';
+import { MAX_WORK_IMAGES } from './limits';
 import type { FileKind, Submission } from '../types';
 
 pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
@@ -73,7 +74,7 @@ export async function renderPage(page: any, maxW = 1400, quality = 0.8): Promise
   return downscale(blob, maxW, quality);
 }
 
-const MAX_PDF_IMAGES = 6;
+const MAX_PDF_IMAGES = MAX_WORK_IMAGES;
 
 /** Bài làm PDF: lấy chữ, và chụp lại các trang có hình / trang scan để hệ thống "nhìn" được. */
 async function extractPdf(buf: ArrayBuffer): Promise<Extracted> {
@@ -87,14 +88,17 @@ async function extractPdf(buf: ArrayBuffer): Promise<Extracted> {
   // ưu tiên trang không có chữ đọc được, rồi tới trang có hình
   const need = info.map((x, i) => ({ i, pri: x.q !== 'good' ? 0 : x.imgs ? 1 : 9 })).filter((x) => x.pri < 9).sort((a, b) => a.pri - b.pri || a.i - b.i);
   const rendered = new Map<number, string>();
-  for (const { i } of need.slice(0, MAX_PDF_IMAGES)) {
+  // chụp theo đúng thứ tự trang để hình gửi đi khớp với danh sách trang trong phần phân tích
+  const shoot = need.slice(0, MAX_PDF_IMAGES).sort((a, b) => a.i - b.i);
+  const skipped = need.slice(MAX_PDF_IMAGES).map((x) => x.i + 1).sort((a, b) => a - b);
+  for (const { i } of shoot) {
     const url = await renderPage(await pdf.getPage(i + 1), 1400, 0.8);
     if (url) rendered.set(i, url);
   }
   const warnings: string[] = [];
   const bad = info.filter((x) => x.q !== 'good').length;
   if (bad) warnings.push(`${bad}/${pdf.numPages} trang PDF không có chữ đọc được (bản scan hoặc lỗi phông) — đọc qua hình, cần kiểm tra kĩ hơn.`);
-  if (need.length > MAX_PDF_IMAGES) warnings.push(`PDF có ${need.length} trang cần đọc qua hình, chỉ chụp ${MAX_PDF_IMAGES} trang đầu (trang ${need.slice(MAX_PDF_IMAGES).map((x) => x.i + 1).join(', ')} chưa được xem).`);
+  if (need.length > MAX_PDF_IMAGES) warnings.push(`PDF có ${need.length} trang cần đọc qua hình, chỉ chụp được ${MAX_PDF_IMAGES} trang (trang ${skipped.join(', ')} chưa được xem).`);
   const text = info.map((x, i) => (x.q === 'good' ? `--- Trang ${i + 1} ---\n${x.text}` : `--- Trang ${i + 1} --- (xem hình${rendered.has(i) ? ` trang ${i + 1}` : ' — chưa chụp'})`)).join('\n');
   const html = info.map((x, i) => `<section class="slide"><div class="slide-no">Trang ${i + 1}${x.imgs ? ` · ${x.imgs} hình` : ''}</div>${x.q === 'good' ? `<p class="pre">${escapeHtml(x.text)}</p>` : ''}${rendered.has(i) ? `<img class="doc-img" src="${rendered.get(i)}" alt="Trang ${i + 1}">` : ''}</section>`).join('');
   const analysis = `PDF ${pdf.numPages} trang.` + (rendered.size ? ` Đã chụp hình các trang: ${[...rendered.keys()].map((i) => i + 1).join(', ')} (gửi kèm dưới dạng hình theo thứ tự này).` : '') + (info.some((x) => x.imgs) ? ` Trang có hình ảnh: ${info.map((x, i) => (x.imgs ? `${i + 1} (${x.imgs} hình)` : '')).filter(Boolean).join(', ')}.` : '');
@@ -150,7 +154,10 @@ export async function buildSubmission(files: File[]): Promise<Submission> {
   }
   sub.text = texts.join('\n\n');
   sub.analysis = analyses.join('\n\n');
-  sub.images = sub.images.slice(0, 6);
+  if (sub.images.length > MAX_WORK_IMAGES) {
+    sub.warnings.push(`Bài có ${sub.images.length} hình, chỉ gửi chấm ${MAX_WORK_IMAGES} hình đầu — cần xem tay phần còn lại.`);
+    sub.images = sub.images.slice(0, MAX_WORK_IMAGES);
+  }
   return sub;
 }
 

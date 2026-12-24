@@ -1,3 +1,4 @@
+import { MAX_WORK_IMAGES } from '../lib/limits';
 import { useEffect, useRef, useState } from 'react';
 import type { Updater as U } from '../App';
 import type { Project, Result, Student, Submission } from '../types';
@@ -87,7 +88,7 @@ function mergeSubmissions(a: Submission, b: Submission): Submission {
     text: [a.text, b.text].filter(Boolean).join('\n\n##### BÀI NỘP BỔ SUNG #####\n'),
     analysis: [a.analysis, b.analysis].filter(Boolean).join('\n\n'),
     html: a.html + '<div class="file-head">Bài nộp bổ sung</div>' + b.html,
-    images: [...a.images, ...b.images].slice(-6),
+    images: [...a.images, ...b.images].slice(-MAX_WORK_IMAGES),
     warnings: [...a.warnings, ...b.warnings],
   };
 }

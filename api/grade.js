@@ -1,4 +1,4 @@
-import { json, checkAuth, callModel, provider, priceOf, modelFor } from './_lib.js';
+import { json, checkAuth, callModel, provider, priceOf, modelFor, MAX_WORK_IMAGES, MAX_EXAM_IMAGES } from './_lib.js';
 
 const SYSTEM = `Bạn là giáo viên Tin học cấp THCS chấm bài thực hành/tự luận một cách cẩn thận, công bằng và nhất quán.
 Nguyên tắc:
@@ -43,8 +43,8 @@ function buildParts(b) {
   text += `\nNỘI DUNG BÀI LÀM:\n${(sub.text || '(không đọc được chữ — xem hình ảnh đính kèm nếu có)').slice(0, 40000)}\n`;
   if ((b.mode === 'review' || b.mode === 'escalate') && b.previous) text += `${REVIEW_EXTRA}\n\nKẾT QUẢ LẦN 1:\n${JSON.stringify(b.previous)}`;
   const parts = [{ type: 'text', text }];
-  (b.examImages || []).slice(0, 2).forEach((url) => parts.push({ type: 'text', text: 'Hình trong đề bài:' }, { type: 'image', url }));
-  (sub.images || []).slice(0, 6).forEach((url, i) => parts.push({ type: 'text', text: `Hình ${i + 1} trong bài làm:` }, { type: 'image', url }));
+  (b.examImages || []).slice(0, MAX_EXAM_IMAGES).forEach((url) => parts.push({ type: 'text', text: 'Hình trong đề bài:' }, { type: 'image', url }));
+  (sub.images || []).slice(0, MAX_WORK_IMAGES).forEach((url, i) => parts.push({ type: 'text', text: `Hình ${i + 1} trong bài làm:` }, { type: 'image', url }));
   return parts;
 }
 

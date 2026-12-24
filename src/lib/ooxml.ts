@@ -64,6 +64,20 @@ export async function downscale(blob: Blob, max = 1400, quality = 0.78): Promise
   }
 }
 
+/** Nén dần các hình (data URL) cho tới khi tổng độ dài không vượt `budget`, để không phải bỏ trang nào. */
+export async function fitImages(images: string[], budget: number): Promise<string[]> {
+  const size = (a: string[]) => a.reduce((n, u) => n + u.length, 0);
+  let out = images;
+  for (const [max, q] of [[1400, 0.65], [1200, 0.6], [1000, 0.55], [850, 0.5]]) {
+    if (size(out) <= budget) break;
+    out = await Promise.all(images.map(async (u) => {
+      const small = await downscale(await (await fetch(u)).blob(), max, q);
+      return small && small.length < u.length ? small : u;
+    }));
+  }
+  return out;
+}
+
 async function zipImage(zip: JSZip, path: string): Promise<string | null> {
   const ext = path.split('.').pop()!.toLowerCase();
   const f = zip.file(path);

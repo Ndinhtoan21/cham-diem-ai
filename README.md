@@ -40,7 +40,7 @@ Máy chủ chỉ chuyển bài làm sang AI để chấm. Muốn chuyển sang m
 | `MODEL_ESCALATE` | Mô hình mạnh hơn, **chỉ** chấm lại những bài còn cảnh báo. Mặc định `openai:gpt-6.1-sol`; `off` để tắt |
 | `MODEL_RUBRIC` | Mô hình tách tiêu chí. Mặc định `openai:gpt-6-luna` |
 | `REASONING_EFFORT` | Mức suy nghĩ: `low` (mặc định) · `medium` · `high` |
-| `MAX_OUTPUT_TOKENS`, `MAX_IMAGES` | Trần token trả về (8000) và số hình gửi mỗi bài (6) |
+| `MAX_OUTPUT_TOKENS`, `MAX_IMAGES` | Trần token trả về (8000) và số hình gửi mỗi lần chấm, gồm cả hình đề (22: tối đa 20 hình bài làm + 2 hình đề) |
 | `PRICE_<TÊN_MÔ_HÌNH>` | Giá mới "vào,ra" USD/1 triệu token khi nhà cung cấp đổi giá, VD `PRICE_GEMINI_3_8_FLASH=1.5,7.5` |
 
 Ví dụ kết hợp nhiều hãng: `MODEL_GRADE=gemini:gemini-3.1-flash-lite`, `MODEL_REVIEW=openai:gpt-6-luna`, `MODEL_ESCALATE=gemini:gemini-3.8-flash`.
